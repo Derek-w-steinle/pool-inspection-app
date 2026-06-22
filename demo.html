@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pool Inspection Demo | Derek Steinle</title>
+<meta name="description" content="A generic rebuild of a field inspection tool. Photos in the form, structured condition checks, one-tap PDF report. Demo by Derek Steinle.">
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="%23F24E2B"/><text x="32" y="43" font-family="Arial, sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="%230E0F11">DS</text></svg>'>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0E0F11;
+    --panel: #15171B;
+    --panel-2: #1A1D22;
+    --line: #262A30;
+    --text: #E9E7E2;
+    --muted: #8E939C;
+    --accent: #F24E2B;
+    --accent-soft: rgba(242, 78, 43, 0.12);
+    --ok: #3FB68B;
+    --warn: #E0B64C;
+    --display: "Bricolage Grotesque", sans-serif;
+    --body: "Hanken Grotesk", sans-serif;
+    --mono: "JetBrains Mono", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--body); font-size: 16px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 110px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+
+  header { padding: 26px 0 10px; }
+  .topline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .wordmark { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: -0.5px; }
+  .wordmark span { color: var(--accent); }
+  .demo-chip {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 1.5px;
+    border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
+    border-radius: 6px; padding: 3px 10px;
+  }
+  .sub {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: 1px;
+    color: var(--muted); margin-top: 10px; line-height: 1.7;
+  }
+  .sub a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed var(--accent); }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 20px 18px; margin: 16px 0;
+  }
+  .card-head {
+    display: flex; align-items: baseline; gap: 12px;
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: 1.6px; color: var(--muted);
+    margin-bottom: 16px;
+  }
+  .card-head .idx { color: var(--accent); font-weight: 500; }
+  .card-head h2 { font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: 0; color: var(--text); }
+
+  label.field-label { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.2px; color: var(--muted); margin: 12px 0 5px; text-transform: uppercase; }
+  input[type="text"], input[type="date"], input[type="number"], select, textarea {
+    width: 100%; font-family: var(--body); font-size: 16px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
+    color: var(--text); padding: 11px 12px;
+  }
+  textarea { resize: vertical; min-height: 74px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 560px) { .grid3 { grid-template-columns: 1fr 1fr; } }
+
+  /* Segmented status control */
+  .item-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--line); flex-wrap: wrap; }
+  .item-row:last-of-type { border-bottom: none; }
+  .item-name { font-weight: 600; font-size: 15px; }
+  .seg { display: flex; gap: 6px; }
+  .seg button {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.8px; cursor: pointer;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+    border-radius: 7px; padding: 7px 10px;
+  }
+  .seg button.active[data-v="Pass"] { border-color: var(--ok); color: var(--ok); background: rgba(63,182,139,0.12); }
+  .seg button.active[data-v="Attention"] { border-color: var(--warn); color: var(--warn); background: rgba(224,182,76,0.12); }
+  .seg button.active[data-v="Fail"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .seg button.active[data-v="N/A"] { border-color: var(--muted); color: var(--text); background: var(--panel-2); }
+
+  /* Sliders */
+  .slider-row { padding: 12px 0; border-bottom: 1px dashed var(--line); }
+  .slider-row:last-of-type { border-bottom: none; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .slider-val { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+  /* Photos */
+  .photo-bar { margin-top: 14px; }
+  .photo-btn {
+    display: inline-block; cursor: pointer;
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: 1.2px;
+    border: 1px dashed var(--accent); color: var(--accent); background: transparent;
+    border-radius: 8px; padding: 9px 14px;
+  }
+  .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .thumb { position: relative; width: 86px; height: 64px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb button {
+    position: absolute; top: 3px; right: 3px; width: 20px; height: 20px;
+    border-radius: 6px; border: none; cursor: pointer;
+    background: rgba(14,15,17,0.85); color: var(--text); font-size: 12px; line-height: 1;
+  }
+
+  /* Action bar */
+  .action-bar {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+    background: rgba(14,15,17,0.92); backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line); padding: 13px 16px;
+  }
+  .action-in { max-width: 760px; margin: 0 auto; display: flex; gap: 10px; }
+  .btn {
+    flex: 1; font-family: var(--body); font-weight: 700; font-size: 16px; cursor: pointer;
+    border-radius: 10px; padding: 14px 10px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text);
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #0E0F11; }
+  .btn.primary:hover { background: #FF5E3A; }
+  .btn:disabled { opacity: 0.6; cursor: wait; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
+    background: var(--panel-2); border: 1px solid var(--accent); color: var(--text);
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.6px;
+    border-radius: 9px; padding: 10px 16px; z-index: 40;
+    opacity: 0; pointer-events: none; transition: opacity 200ms ease;
+  }
+  .toast.show { opacity: 1; }
+
+  footer { margin: 26px 0 10px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--muted); line-height: 1.8; }
+  footer a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="topline">
+      <div class="wordmark">FIELD REPORT<span>.</span></div>
+      <span class="demo-chip">DEMO</span>
+    </div>
+    <div class="sub">
+      POOL INSPECTION TOOL &middot; A GENERIC REBUILD OF AN INTERNAL APP I BUILT FOR A RESIDENTIAL POOL COMPANY.
+      NEW CODE, NO CLIENT BRANDING, NO CLIENT DATA. &middot; <a href="./">BACK TO DEREKSTEINLE.COM</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="card-head"><span class="idx">01</span><h2>Job details</h2></div>
+    <div class="grid2">
+      <div>
+        <label class="field-label" for="fCustomer">Customer</label>
+        <input type="text" id="fCustomer" autocomplete="off">
+      </div>
+      <div>
+        <label class="field-label" for="fTech">Technician</label>
+        <input type="text" id="fTech" autocomplete="off">
+      </div>
+    </div>
+    <label class="field-label" for="fAddress">Property address</label>
+    <input type="text" id="fAddress" autocomplete="off">
+    <div class="grid2">
+      <div>
+        <label class="field-label" for="fDate">Inspection date</label>
+        <input type="date" id="fDate">
+      </div>
+      <div>
+        <label class="field-label" for="fType">Inspection type</label>
+        <select id="fType">
+          <option>Seasonal evaluation</option>
+          <option>Pre-purchase inspection</option>
+          <option>Service evaluation</option>
+          <option>Equipment check</option>
+        </select>
+      </div>
+    </div>
+    <div class="photo-bar">
+      <label class="photo-btn" for="phOverview">+ ADD OVERVIEW PHOTO</label>
+      <input type="file" id="phOverview" accept="image/*" capture="environment" multiple hidden>
+      <div class="thumbs" id="thumbsOverview"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="idx">02</span><h2>Water chemistry</h2></div>
+    <div class="grid3">
+      <div><label class="field-label" for="chFC">Free chlorine (ppm)</label><input type="number" step="0.1" id="chFC"></div>
+      <div><label class="field-label" for="chPH">pH</label><input type="number" step="0.1" id="chPH"></div>
+      <div><label class="field-label" for="chTA">Alkalinity (ppm)</label><input type="number" id="chTA"></div>
+      <div><label class="field-label" for="chCH">Calcium (ppm)</label><input type="number" id="chCH"></div>
+      <div><label class="field-label" for="chCYA">CYA (ppm)</label><input type="number" id="chCYA"></div>
+      <div><label class="field-label" for="chSalt">Salt (ppm)</label><input type="number" id="chSalt"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="idx">03</span><h2>Equipment</h2></div>
+    <div id="equipList"></div>
+    <label class="field-label" for="nEquip">Equipment notes</label>
+    <textarea id="nEquip"></textarea>
+    <div class="photo-bar">
+      <label class="photo-btn" for="phEquip">+ ADD EQUIPMENT PHOTO</label>
+      <input type="file" id="phEquip" accept="image/*" capture="environment" multiple hidden>
+      <div class="thumbs" id="thumbsEquip"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="idx">04</span><h2>Surface and structure</h2></div>
+    <div id="surfaceList"></div>
+    <label class="field-label" for="nSurface">Surface notes</label>
+    <textarea id="nSurface"></textarea>
+    <div class="photo-bar">
+      <label class="photo-btn" for="phSurface">+ ADD SURFACE PHOTO</label>
+      <input type="file" id="phSurface" accept="image/*" capture="environment" multiple hidden>
+      <div class="thumbs" id="thumbsSurface"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="idx">05</span><h2>Safety</h2></div>
+    <div id="safetyList"></div>
+    <label class="field-label" for="nSafety">Safety notes</label>
+    <textarea id="nSafety"></textarea>
+    <div class="photo-bar">
+      <label class="photo-btn" for="phSafety">+ ADD SAFETY PHOTO</label>
+      <input type="file" id="phSafety" accept="image/*" capture="environment" multiple hidden>
+      <div class="thumbs" id="thumbsSafety"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="idx">06</span><h2>Summary</h2></div>
+    <label class="field-label" for="fOverall">Overall condition</label>
+    <select id="fOverall">
+      <option></option>
+      <option>Excellent</option>
+      <option>Good</option>
+      <option>Fair</option>
+      <option>Needs attention</option>
+    </select>
+    <label class="field-label" for="fRecs">Recommendations for the customer</label>
+    <textarea id="fRecs"></textarea>
+  </section>
+
+  <footer>
+    BUILT BY DEREK STEINLE &middot; THE ORIGINAL VERSION OF THIS TOOL WAS USED BY FIELD TECHNICIANS
+    TO DELIVER BRANDED PDF REPORTS TO CUSTOMERS. THIS DEMO IS A CLEAN REBUILD FOR PORTFOLIO PURPOSES.
+    &middot; <a href="./">DEREKSTEINLE.COM</a>
+  </footer>
+</div>
+
+<div class="action-bar">
+  <div class="action-in">
+    <button class="btn" id="btnSample">Load sample inspection</button>
+    <button class="btn primary" id="btnPdf">Generate PDF report</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var EQUIP = [
+    ["eqPump", "Pump"],
+    ["eqFilter", "Filter"],
+    ["eqHeater", "Heater"],
+    ["eqChlor", "Chlorinator / salt cell"],
+    ["eqTimer", "Timer and automation"],
+    ["eqValves", "Valves and plumbing"],
+    ["eqLight", "Pool light"],
+    ["eqGfci", "GFCI and electrical"]
+  ];
+  var SAFETY = [
+    ["sfFence", "Fence and barrier"],
+    ["sfGates", "Gates self-close and latch"],
+    ["sfDrains", "Drain covers (VGB)"],
+    ["sfRails", "Handrails and ladders"]
+  ];
+  var SURFACE = [
+    ["suInterior", "Interior finish"],
+    ["suTile", "Tile and coping"],
+    ["suDeck", "Decking"],
+    ["suSkimmers", "Skimmers and returns"],
+    ["suWaterline", "Water line"]
+  ];
+  var RATING = { 1: "Poor", 2: "Fair", 3: "Good", 4: "Very good", 5: "Excellent" };
+
+  var photos = []; // {sec, dataUrl, w, h}
+  var PHOTO_SECTIONS = {
+    Overview: ["phOverview", "thumbsOverview"],
+    Equipment: ["phEquip", "thumbsEquip"],
+    Surface: ["phSurface", "thumbsSurface"],
+    Safety: ["phSafety", "thumbsSafety"]
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  // ---- Build status rows ----
+  function segRow(key, name) {
+    var row = document.createElement("div");
+    row.className = "item-row";
+    row.innerHTML =
+      '<span class="item-name">' + name + "</span>" +
+      '<div class="seg" data-key="' + key + '">' +
+        '<button type="button" data-v="Pass">PASS</button>' +
+        '<button type="button" data-v="Attention">ATTN</button>' +
+        '<button type="button" data-v="Fail">FAIL</button>' +
+        '<button type="button" data-v="N/A">N/A</button>' +
+      "</div>";
+    return row;
+  }
+  EQUIP.forEach(function (it) { $("equipList").appendChild(segRow(it[0], it[1])); });
+  SAFETY.forEach(function (it) { $("safetyList").appendChild(segRow(it[0], it[1])); });
+
+  // ---- Build sliders ----
+  SURFACE.forEach(function (it) {
+    var row = document.createElement("div");
+    row.className = "slider-row";
+    row.innerHTML =
+      '<div class="slider-top"><span class="item-name">' + it[1] + '</span>' +
+      '<span class="slider-val" id="val_' + it[0] + '">Good</span></div>' +
+      '<input type="range" min="1" max="5" step="1" value="3" id="' + it[0] + '">';
+    $("surfaceList").appendChild(row);
+  });
+  SURFACE.forEach(function (it) {
+    $(it[0]).addEventListener("input", function () {
+      $("val_" + it[0]).textContent = RATING[this.value];
+    });
+  });
+
+  // ---- Segmented control behavior ----
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest(".seg button");
+    if (!btn) return;
+    var seg = btn.parentElement;
+    seg.querySelectorAll("button").forEach(function (b) { b.classList.remove("active"); });
+    btn.classList.add("active");
+  });
+
+  function setSeg(key, value) {
+    var seg = document.querySelector('.seg[data-key="' + key + '"]');
+    if (!seg) return;
+    seg.querySelectorAll("button").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-v") === value);
+    });
+  }
+  function getSeg(key) {
+    var b = document.querySelector('.seg[data-key="' + key + '"] button.active');
+    return b ? b.getAttribute("data-v") : "Not checked";
+  }
+
+  // ---- Photos ----
+  function renderThumbs() {
+    Object.keys(PHOTO_SECTIONS).forEach(function (sec) {
+      var holder = $(PHOTO_SECTIONS[sec][1]);
+      holder.innerHTML = "";
+      photos.forEach(function (p, i) {
+        if (p.sec !== sec) return;
+        var t = document.createElement("div");
+        t.className = "thumb";
+        t.innerHTML = '<img alt="Photo"><button type="button" aria-label="Remove photo" data-rm="' + i + '">&times;</button>';
+        t.querySelector("img").src = p.dataUrl;
+        holder.appendChild(t);
+      });
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var rm = e.target.getAttribute && e.target.getAttribute("data-rm");
+    if (rm !== null && rm !== undefined && rm !== "") {
+      photos.splice(Number(rm), 1);
+      renderThumbs();
+    }
+  });
+  Object.keys(PHOTO_SECTIONS).forEach(function (sec) {
+    $(PHOTO_SECTIONS[sec][0]).addEventListener("change", function () {
+      var files = Array.prototype.slice.call(this.files || []);
+      files.forEach(function (file) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          var img = new Image();
+          img.onload = function () {
+            photos.push({ sec: sec, dataUrl: reader.result, w: img.width, h: img.height });
+            renderThumbs();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      this.value = "";
+    });
+  });
+
+  function samplePhoto(label, c1, c2) {
+    var cv = document.createElement("canvas");
+    cv.width = 640; cv.height = 420;
+    var ctx = cv.getContext("2d");
+    var g = ctx.createLinearGradient(0, 0, 640, 420);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 640, 420);
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.font = "600 30px Arial";
+    ctx.fillText(label, 28, 220);
+    ctx.font = "16px Arial";
+    ctx.fillText("Sample photo placeholder", 28, 252);
+    return { dataUrl: cv.toDataURL("image/jpeg", 0.85), w: 640, h: 420 };
+  }
+
+  // ---- Toast ----
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2200);
+  }
+
+  // ---- Defaults ----
+  $("fDate").value = new Date().toISOString().slice(0, 10);
+
+  // ---- Sample loader ----
+  $("btnSample").addEventListener("click", function () {
+    $("fCustomer").value = "Sample Customer";
+    $("fTech").value = "D. Steinle";
+    $("fAddress").value = "1234 Demo Lane, Marietta, GA";
+    $("fType").value = "Seasonal evaluation";
+    $("chFC").value = 3.0; $("chPH").value = 7.6; $("chTA").value = 90;
+    $("chCH").value = 250; $("chCYA").value = 45; $("chSalt").value = 3200;
+
+    setSeg("eqPump", "Pass"); setSeg("eqFilter", "Attention"); setSeg("eqHeater", "Fail");
+    setSeg("eqChlor", "Pass"); setSeg("eqTimer", "Pass"); setSeg("eqValves", "Pass");
+    setSeg("eqLight", "Attention"); setSeg("eqGfci", "Pass");
+    $("nEquip").value = "Filter pressure is running about 8 psi above the clean baseline. Heater will not ignite and shows an error code on the board. Recommend a service visit before the next cold stretch.";
+
+    [["suInterior", 4], ["suTile", 3], ["suDeck", 4], ["suSkimmers", 5], ["suWaterline", 3]].forEach(function (p) {
+      $(p[0]).value = p[1];
+      $("val_" + p[0]).textContent = RATING[p[1]];
+    });
+    $("nSurface").value = "Light scale forming at the water line on the spa side. Tile grout is wearing at the steps. Cosmetic for now, worth watching.";
+
+    setSeg("sfFence", "Pass"); setSeg("sfGates", "Attention"); setSeg("sfDrains", "Pass"); setSeg("sfRails", "Pass");
+    $("nSafety").value = "East gate latch is slow to catch. Adjust the spring tension so the gate self-latches every time.";
+
+    $("fOverall").value = "Good";
+    $("fRecs").value = "Service the heater before the next cold snap. Clean or replace the filter media. Adjust the east gate latch. Brush the water line weekly to keep scale from setting.";
+
+    photos = photos.filter(function (p) { return false; });
+    var p1 = samplePhoto("Pool overview", "#1c4a5e", "#0E0F11");
+    var p2 = samplePhoto("Equipment pad", "#3a3f47", "#0E0F11");
+    var p3 = samplePhoto("Water line tile", "#27535c", "#101418");
+    photos.push({ sec: "Overview", dataUrl: p1.dataUrl, w: p1.w, h: p1.h });
+    photos.push({ sec: "Equipment", dataUrl: p2.dataUrl, w: p2.w, h: p2.h });
+    photos.push({ sec: "Surface", dataUrl: p3.dataUrl, w: p3.w, h: p3.h });
+    renderThumbs();
+    toast("Sample inspection loaded. Hit Generate PDF.");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // ---- PDF ----
+  var STATUS_COLOR = {
+    "Pass": [46, 125, 82],
+    "Attention": [184, 134, 11],
+    "Fail": [192, 57, 43],
+    "N/A": [120, 124, 130],
+    "Not checked": [150, 152, 156]
+  };
+
+  function generatePdf() {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      toast("PDF library did not load. Check your connection and refresh.");
+      return;
+    }
+    var doc = new window.jspdf.jsPDF({ unit: "pt", format: "letter" });
+    var M = 54, W = 612 - M * 2, y = M;
+
+    function ensure(need) {
+      if (y + need > 730) { doc.addPage(); y = M; }
+    }
+    function rule(gap) {
+      ensure(8);
+      doc.setDrawColor(220, 220, 220);
+      doc.setLineWidth(0.7);
+      doc.line(M, y, M + W, y);
+      y += gap || 14;
+    }
+    function sectionTitle(t) {
+      ensure(40);
+      y += 10;
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(40, 40, 40);
+      doc.text(t.toUpperCase(), M, y);
+      y += 7;
+      doc.setDrawColor(242, 78, 43); doc.setLineWidth(1.2);
+      doc.line(M, y, M + 46, y);
+      y += 16;
+    }
+    function kvRow(label, value) {
+      ensure(18);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(110, 110, 110);
+      doc.text(label, M, y);
+      doc.setTextColor(30, 30, 30);
+      doc.text(String(value || "-"), M + 170, y);
+      y += 16;
+    }
+    function statusRow(name, status) {
+      ensure(18);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(30, 30, 30);
+      doc.text(name, M, y);
+      var c = STATUS_COLOR[status] || STATUS_COLOR["Not checked"];
+      doc.setFont("helvetica", "bold"); doc.setTextColor(c[0], c[1], c[2]);
+      doc.text(status.toUpperCase(), M + W, y, { align: "right" });
+      y += 17;
+    }
+    function noteBlock(text) {
+      if (!text) return;
+      var lines = doc.splitTextToSize("Notes: " + text, W);
+      ensure(lines.length * 13 + 8);
+      doc.setFont("helvetica", "italic"); doc.setFontSize(10); doc.setTextColor(80, 80, 80);
+      doc.text(lines, M, y);
+      y += lines.length * 13 + 6;
+    }
+    function photoGrid(sec) {
+      var set = photos.filter(function (p) { return p.sec === sec; });
+      if (!set.length) return;
+      var cw = (W - 14) / 2;
+      var x = M, col = 0;
+      var rowH = 0;
+      set.forEach(function (p) {
+        var h = cw * (p.h / p.w);
+        if (h > 220) h = 220;
+        if (col === 0) { ensure(h + 26); rowH = h; }
+        if (h > rowH) { ensure(h - rowH); rowH = h; }
+        try { doc.addImage(p.dataUrl, "JPEG", x, y, cw, h); } catch (err) { /* skip unreadable image */ }
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(120, 120, 120);
+        doc.text(sec + " photo", x, y + h + 11);
+        if (col === 0) { x = M + cw + 14; col = 1; }
+        else { x = M; col = 0; y += rowH + 26; rowH = 0; }
+      });
+      if (col === 1) { y += rowH + 26; }
+    }
+
+    // Header
+    doc.setFont("helvetica", "bold"); doc.setFontSize(21); doc.setTextColor(20, 20, 20);
+    doc.text("POOL INSPECTION REPORT", M, y + 6);
+    y += 24;
+    doc.setFont("courier", "bold"); doc.setFontSize(9); doc.setTextColor(242, 78, 43);
+    doc.text("DEMONSTRATION BUILD / FIELD REPORT TOOL", M, y);
+    y += 12;
+    rule(18);
+
+    // Meta
+    kvRow("Customer", $("fCustomer").value);
+    kvRow("Property address", $("fAddress").value);
+    kvRow("Inspection date", $("fDate").value);
+    kvRow("Technician", $("fTech").value);
+    kvRow("Inspection type", $("fType").value);
+
+    sectionTitle("Water chemistry");
+    kvRow("Free chlorine (ppm)", $("chFC").value);
+    kvRow("pH", $("chPH").value);
+    kvRow("Total alkalinity (ppm)", $("chTA").value);
+    kvRow("Calcium hardness (ppm)", $("chCH").value);
+    kvRow("Stabilizer / CYA (ppm)", $("chCYA").value);
+    kvRow("Salt (ppm)", $("chSalt").value);
+
+    sectionTitle("Equipment");
+    EQUIP.forEach(function (it) { statusRow(it[1], getSeg(it[0])); });
+    noteBlock($("nEquip").value);
+    photoGrid("Equipment");
+
+    sectionTitle("Surface and structure");
+    SURFACE.forEach(function (it) {
+      statusRow(it[1], RATING[$(it[0]).value]);
+    });
+    noteBlock($("nSurface").value);
+    photoGrid("Surface");
+
+    sectionTitle("Safety");
+    SAFETY.forEach(function (it) { statusRow(it[1], getSeg(it[0])); });
+    noteBlock($("nSafety").value);
+    photoGrid("Safety");
+
+    sectionTitle("Summary");
+    kvRow("Overall condition", $("fOverall").value);
+    var recs = $("fRecs").value;
+    if (recs) {
+      var rl = doc.splitTextToSize(recs, W);
+      ensure(rl.length * 13 + 10);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(30, 30, 30);
+      doc.text(rl, M, y);
+      y += rl.length * 13 + 8;
+    }
+    photoGrid("Overview");
+
+    // Footer on every page
+    var pages = doc.getNumberOfPages();
+    for (var i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(140, 140, 140);
+      doc.text("Demonstration report. Generated by a portfolio rebuild by Derek Steinle. dereksteinle.com", M, 768);
+      doc.text("Page " + i + " of " + pages, 612 - M, 768, { align: "right" });
+    }
+
+    doc.save("pool-inspection-demo.pdf");
+    toast("PDF generated. Check your downloads.");
+  }
+
+  $("btnPdf").addEventListener("click", function () {
+    var btn = this;
+    btn.disabled = true;
+    setTimeout(function () {
+      try { generatePdf(); } catch (err) { toast("Something went wrong generating the PDF."); }
+      btn.disabled = false;
+    }, 60);
+  });
+})();
+</script>
+</body>
+</html>
