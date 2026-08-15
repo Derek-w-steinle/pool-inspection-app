@@ -4,6 +4,8 @@ A browser-based tool that turns a residential pool inspection into a branded PDF
 
 **Live demo:** https://dereksteinle.com/demo.html
 
+![The inspection form with a sample inspection loaded: job details, water chemistry, and per-item equipment pass, attention, or fail states](docs/screenshot.png)
+
 ## What it does
 
 A field tech opens it on a phone at the pool and fills structured inputs: water chemistry, equipment pass or fail, surface condition, and notes. Photos are shot straight into the form, each with its own caption. One tap generates a branded PDF that saves to the device and can go to the customer on the spot. No app to install, no paper to carry.
